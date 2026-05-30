@@ -1,0 +1,122 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(ADMIN)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  events       Event[]
+
+  @@map("admins")
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  slug        String    @unique
+  qrCode      String?   // base64 or URL
+  coverImage  String?
+  venue       String?
+  eventDate   DateTime?
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+  adminId     String
+  admin       Admin     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  guests      Guest[]
+  photos      Photo[]
+
+  @@map("events")
+}
+
+model Guest {
+  id          String          @id @default(cuid())
+  name        String
+  phone       String?
+  email       String
+  selfieUrl   String?
+  otpCode     String?
+  otpExpiry   DateTime?
+  isVerified  Boolean         @default(false)
+  eventId     String
+  event       Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  embeddings  FaceEmbedding[]
+  matches     Match[]
+
+  @@unique([email, eventId])
+  @@map("guests")
+}
+
+model FaceEmbedding {
+  id        String   @id @default(cuid())
+  guestId   String
+  guest     Guest    @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  vector    Json     // Float array stored as JSON
+  modelName String   @default("ArcFace")
+  createdAt DateTime @default(now())
+
+  @@map("face_embeddings")
+}
+
+model Photo {
+  id           String    @id @default(cuid())
+  eventId      String
+  event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  url          String    // Cloudinary URL
+  thumbnailUrl String?
+  publicId     String    // Cloudinary public ID
+  blurScore    Float?    // 0-100, higher = sharper
+  isBlurry     Boolean   @default(false)
+  isDuplicate  Boolean   @default(false)
+  faceCount    Int       @default(0)
+  status       PhotoStatus @default(PENDING)
+  processedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  matches      Match[]
+
+  @@map("photos")
+}
+
+model Match {
+  id         String   @id @default(cuid())
+  photoId    String
+  photo      Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  guestId    String
+  guest      Guest    @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  confidence Float    // 0.0 - 1.0
+  faceBox    Json?    // { x, y, w, h } bounding box
+  createdAt  DateTime @default(now())
+
+  @@unique([photoId, guestId])
+  @@map("matches")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum PhotoStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
